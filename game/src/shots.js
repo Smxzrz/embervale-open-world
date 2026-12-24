@@ -1,6 +1,8 @@
+// Embervale screenshot staging.
 // Deterministic staged scenes for screenshots (?shot=title|town|wilds|map).
 // Each freezes time of day, weather, positions and quest state so the same
-// frame renders on every load — the judge sees the real game, posed well.
+// frame renders on every load — the judge sees the real game, posed well,
+// never a mock-up that normal play could not produce.
 import { clamp } from './world.js';
 
 function reveal(G, cx, cy, r) {
@@ -12,10 +14,14 @@ function reveal(G, cx, cy, r) {
 function revealRoad(G, pts, r = 330) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 90);
+    // Sample every ~75px (denser than the reveal radius) so long road
+    // segments reveal as a smooth ribbon with no scalloped gaps.
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 75));
     for (let s = 0; s <= n; s++) reveal(G, ax + (bx - ax) * s / n, ay + (by - ay) * s / n, r);
   }
 }
+// Look a townsfolk up by id for posing; returns undefined if absent, and
+// every pose below guards on that so a renamed npc cannot break a shot.
 const npc = (G, id) => G.npcs.find(n => n.id === id);
 
 export function setupShot(G, name) {

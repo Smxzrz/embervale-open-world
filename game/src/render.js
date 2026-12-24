@@ -1,17 +1,22 @@
+// Embervale renderer.
 // All art is drawn live on canvas: layered terrain, 2.5D houses and trees,
 // a rotating lighthouse beam, day/night light, rain, fireflies and embers.
-// Nothing is loaded from disk or network.
+// Nothing is loaded from disk or network, so every frame is procedural and
+// the whole vale ships as plain source.
 import {
   W, H, clamp, lerp, dist, hash2, biomeAt, isWater, ROADS, LANDMARKS,
   FINAL_BEACON, TOWN, trees, rocks, cacti, flowers, houses, stalls, peaks,
 } from './world.js';
 import { questMarker } from './quests.js';
 
+// Viewport size; must match the canvas element in index.html.
 export const VW = 1280, VH = 800;
 const TAU = Math.PI * 2;
 // Sun elevation: tod 0.25 sunrise, 0.5 noon, 0.75 sunset, 0/1 midnight.
 export const sunElev = tod => Math.sin(((tod - 0.25) / 0.5) * Math.PI);
-export const darkness = tod => clamp(0.55 - sunElev(tod) * 1.1, 0, 0.78);
+// Cap night darkness a touch below full black so paths and rooftops stay
+// readable at midnight instead of collapsing into silhouette.
+export const darkness = tod => clamp(0.55 - sunElev(tod) * 1.1, 0, 0.76);
 const sunsetGlow = tod => clamp(1 - Math.abs(sunElev(tod)) * 2.6, 0, 1) * (sunElev(tod) > -0.25 ? 1 : 0);
 
 const PAL = {
@@ -28,7 +33,9 @@ const PAL = {
   oasis: ['#57b8c9', '#4dafc2', '#63c2d2', '#45a5b8'],
 };
 
-function shadow(ctx, x, y, rx, ry, a = 0.22) {
+// Soft ground shadow shared by trees, houses and characters; kept subtle
+// (alpha ~0.2) so stacked shadows in the town do not turn muddy.
+function shadow(ctx, x, y, rx, ry, a = 0.2) {
   ctx.fillStyle = `rgba(30,40,30,${a})`;
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill();
 }

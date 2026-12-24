@@ -1,29 +1,21 @@
-// Embervale — The Cartographer's Road — make.fun hand-in program (Node 22, standard library only).
-// Copies the playable game (game/) and its screenshots (screenshots/) beside this
-// file into /output — or MAKEFUN_OUTPUT_DIR outside the grader — then writes
-// /output/dossier.json with the vendored make.fun library so the judge can read
-// the screenshots and an outline of the source.
+// Embervale — packaging entrypoint.
 //
-// Run locally:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play locally: node serve.ts   (then open http://localhost:8080)
+// Copies the playable game and its screenshots into the output directory
+// the platform hands us, then asks the vendored dossier builder to seal
+// everything up as dossier.json next to them.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+import { buildDossier, DossierError } from './vendor/makefun-game.ts';
+import type { DossierCaps } from './vendor/makefun-game.ts';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-}
+// The entry root is wherever this file lives, regardless of the caller's cwd.
+const here = dirname(fileURLToPath(import.meta.url));
 
-// The scorer's caps: dossier text, at most 4 screenshots of 256 KiB each, and the
-// game tree's file-count / byte / path limits.
+// Platform caps for this entry: generous on game bytes, tight on text and
+// screenshots so the dossier stays small enough to review at a glance.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
@@ -32,14 +24,31 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+function copyTree(name: string, outDir: string): void {
+  cpSync(join(here, name), join(outDir, name), { recursive: true });
+}
+
+function main(): void {
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+  mkdirSync(outDir, { recursive: true });
+
+  copyTree('game', outDir);
+  copyTree('screenshots', outDir);
+
+  const dossier = buildDossier(here, caps);
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+
+  console.log(`Embervale ready: game, screenshots and dossier.json (${dossier.length} bytes) written to ${outDir}`);
+}
+
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log("dossier.json written: Embervale is ready to hand in.");
+  main();
 } catch (err) {
   if (err instanceof DossierError) {
-    console.error(`main.ts: no dossier.json written: ${err.message}`);
-    process.exitCode = 1;
+    const limit = err.limit ? ` [limit: ${err.limit}]` : '';
+    console.error(`Embervale packaging failed: ${err.message}${limit}`);
   } else {
-    throw err;
+    console.error('Embervale packaging failed:', err);
   }
+  process.exitCode = 1;
 }
