@@ -59,10 +59,10 @@ export function setupShot(G, name) {
     G.t = 21.7; G.tod = 0.742; // sunset on the mirror lake
     const p = G.player;
     const horse = G.horses[0];
-    horse.x = 2628; horse.y = 1496; horse.face = -0.5; horse.walk = 0;
+    horse.x = 2628; horse.y = 1496; horse.face = -0.5; horse.walk = 4.2;
     p.x = 2736; p.y = 1348; p.face = -0.42; p.mounted = null; p.mountRef = null;
     p.coins = 218; p.hp = 84; p.food = 64; p.stam = 72; p.walk = 0;
-    G.cam.x = 2820; G.cam.y = 1240;
+    G.cam.x = 2720; G.cam.y = 1240;
     G.fishing = { x: 2884, y: 1286, waitT: 0, biteT: 0.8 };
     G.dog.x = 2652; G.dog.y = 1296; G.dog.face = 0.35; G.dog.walk = 3.4;
     G.dog.bubble = 'Woof!'; G.dog.bubbleT = 99;

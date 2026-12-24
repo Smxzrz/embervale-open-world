@@ -33,7 +33,11 @@ function buildMapCanvas() {
   mapCanvas.width = 480; mapCanvas.height = 320;
   const c = mapCanvas.getContext('2d');
   for (let y = 0; y < 320; y += 2) for (let x = 0; x < 480; x += 2) {
-    const b = biomeAt(x * 10 + 5, y * 10 + 5);
+    // Painterly wobble so biome borders ink like a hand-drawn chart,
+    // not axis-aligned rectangles.
+    const wx = x * 10 + 5 + 55 * Math.sin(y * 0.09 + x * 0.013) + 30 * Math.sin(y * 0.023);
+    const wy = y * 10 + 5 + 45 * Math.cos(x * 0.07 + y * 0.017);
+    const b = biomeAt(wx, wy);
     c.fillStyle = (b === 'town' && Math.hypot(x * 10 - TOWN.x, y * 10 - TOWN.y) > 360)
       ? MAP_COL.grass : (MAP_COL[b] || '#a8c256');
     c.fillRect(x, y, 2, 2);
@@ -78,6 +82,43 @@ function drawMapInto(ctx, G, x, y, w, h, big) {
       ctx.font = `600 ${fs}px Georgia, serif`;
       ctx.fillText(name.split('').join(' '), px(rx), py(ry));
     }
+    // Hand-inked chart icons: pines, peaks, dunes, waves, rooftops.
+    // Deterministic scatter, only where the fog has lifted.
+    const ink = 'rgba(93,64,48,0.55)';
+    ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    let seed = 1234567;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let i = 0; i < 340; i++) {
+      const wx = 120 + rnd() * 4560, wy = 120 + rnd() * 2960;
+      const gx = clamp((wx / 50) | 0, 0, MAP_COLS - 1), gy = clamp((wy / 50) | 0, 0, MAP_ROWS - 1);
+      if (!G.explored[gy * MAP_COLS + gx]) continue;
+      const b = biomeAt(wx, wy), X = px(wx), Y = py(wy), s = 0.75 + rnd() * 0.6;
+      ctx.beginPath();
+      if (b === 'forest') { // pine
+        ctx.moveTo(X, Y - 9 * s); ctx.lineTo(X - 5 * s, Y + 3 * s); ctx.lineTo(X + 5 * s, Y + 3 * s); ctx.closePath();
+        ctx.moveTo(X, Y + 3 * s); ctx.lineTo(X, Y + 7 * s); ctx.stroke();
+      } else if (b === 'snow') { // peak
+        ctx.moveTo(X - 9 * s, Y + 6 * s); ctx.lineTo(X, Y - 8 * s); ctx.lineTo(X + 9 * s, Y + 6 * s);
+        ctx.moveTo(X - 3 * s, Y - 2 * s); ctx.lineTo(X, Y + 1 * s); ctx.lineTo(X + 3 * s, Y - 2 * s); ctx.stroke();
+      } else if (b === 'desert') { // dune
+        ctx.arc(X, Y + 4 * s, 9 * s, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      } else if (b === 'ocean' || b === 'lake') { // wave
+        ctx.arc(X - 5 * s, Y, 5 * s, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.arc(X + 5 * s, Y, 5 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      } else if (b === 'volcano') { // cinder cone
+        ctx.moveTo(X - 8 * s, Y + 6 * s); ctx.lineTo(X - 2 * s, Y - 6 * s); ctx.lineTo(X + 2 * s, Y - 6 * s); ctx.lineTo(X + 8 * s, Y + 6 * s); ctx.stroke();
+      } else if (b === 'town' && Math.hypot(wx - TOWN.x, wy - TOWN.y) < 330) { // rooftop
+        ctx.moveTo(X - 6 * s, Y); ctx.lineTo(X, Y - 6 * s); ctx.lineTo(X + 6 * s, Y); ctx.stroke();
+      } else if (b === 'grass' && rnd() < 0.4) { // grass tuft
+        ctx.moveTo(X, Y + 4 * s); ctx.lineTo(X - 3 * s, Y - 3 * s);
+        ctx.moveTo(X, Y + 4 * s); ctx.lineTo(X + 1 * s, Y - 5 * s);
+        ctx.moveTo(X, Y + 4 * s); ctx.lineTo(X + 4 * s, Y - 2 * s); ctx.stroke();
+      }
+    }
+    // Parchment vignette.
+    const vg = ctx.createRadialGradient(x + w / 2, y + h / 2, h * 0.42, x + w / 2, y + h / 2, w * 0.72);
+    vg.addColorStop(0, 'rgba(120,84,40,0)'); vg.addColorStop(1, 'rgba(120,84,40,0.20)');
+    ctx.fillStyle = vg; ctx.fillRect(x, y, w, h);
     // Compass rose.
     const cxr = x + w - 62, cyr = y + 62;
     ctx.strokeStyle = 'rgba(122,92,46,0.9)'; ctx.lineWidth = 2;
