@@ -57,8 +57,16 @@ files, no network, no libraries:
   lit windows and lamp posts, fireflies, a rotating lighthouse beam, and
   passing rain with thunder. Synthesized WebAudio harp music and sound
   effects throughout — no audio files.
+- **Miso the dog** trots at your heel (even at a gallop), barks at wolves
+  and nips them in a fight. **Eight treasure chests** glint off the roads,
+  one per region, paying coins and apples. **Every shoreline is a fishing
+  spot** (R): cast, wait for the bobber to dip, reel on the bite — Mirror
+  Carp to the rare Golden Koi, supper and healing in one.
+- **A cartographer's chart.** The parchment map inks roads, region names,
+  a compass rose and scale bar as fog lifts, and dashes your route to the
+  current objective across the vale.
 
-![Sunset on the mirror lake](screenshots/3-wilds.jpg)
+![Fishing the mirror lake at sunset, Miso barking off wolves](screenshots/3-wilds.jpg)
 
 ## Controls
 
@@ -69,6 +77,7 @@ files, no network, no libraries:
 | E | Talk, accept & hand in quests, mount/dismount, board boat, light braziers & beacon |
 | Space / Click | Swing sword (click aims) |
 | F | Eat an apple |
+| R | Cast / reel a fishing line at any shoreline |
 | B | Open Odette's shop (near her stall) |
 | M | Parchment world map |
 | H | Handbook / help |
@@ -78,20 +87,23 @@ files, no network, no libraries:
 
 ## For the judge
 
-- **Screenshots** (`screenshots/`, 1280 × 800): the painted title postcard,
-  Emberfall's market at golden hour with quest log/minimap/compass HUD,
-  a sunset lakeside scene on horseback with boat, wolves and loot, and the
-  fog-of-war parchment map mid-game. Each is a deterministic staged scene
+- **Screenshots** (`screenshots/`, 1280 × 800): the painted title postcard
+  (cartographer, horse and Miso surveying the vale), Emberfall's market at
+  golden hour with quest log/minimap/compass HUD, a sunset lakeside scene —
+  fishing bite, opened treasure chest, wolves closing in, Miso barking —
+  and the late-game parchment chart: roads, region names, compass rose,
+  dashed route, five of six landmarks inked. Each is a deterministic staged scene
   of the real game via `?shot=title|town|wilds|map` (see `game/src/shots.js`).
 - **Play it**: `node serve.ts`, then open <http://localhost:8080> — click to
   begin, talk to Elder Mara (follow the `!`), and the road opens up.
   Title → explore/quest/chart → final beacon → win screen with stats,
   then walk the road again.
-- **Source outline** (`game/src/`, ES modules, ~140 KB total, zero
+- **Source outline** (`game/src/`, ES modules, ~150 KB total, zero
   dependencies): `world.js` continent/biomes/roads/collision,
   `render.js` all vector art + day/night/weather/title painting,
   `player.js` movement/mounts/combat, `quests.js` five quest state
-  machines + shop, `npc.js` townsfolk + wolves, `hud.js` vitals/compass/
+  machines + shop, `npc.js` townsfolk + wolves, `systems.js` companion dog / treasure
+  chests / fishing, `hud.js` vitals/compass/
   minimap/parchment map/dialogue/shop/overlays, `audio.js` WebAudio synth
   music + SFX, `shots.js` staged screenshot scenes, `main.js` state
   machine and input. Everything runs offline from `game/index.html`.

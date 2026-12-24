@@ -1,6 +1,6 @@
 // HUD and overlays: vitals, compass, fog-of-war minimap and parchment world
 // map, quest log, dialogue, shop, title prompt, pause/help and the win screen.
-import { W, H, clamp, biomeAt, LANDMARKS, FINAL_BEACON, TOWN } from './world.js';
+import { W, H, clamp, biomeAt, LANDMARKS, FINAL_BEACON, TOWN, ROADS } from './world.js';
 import { VW, VH, drawTitle } from './render.js';
 import { objective, QUESTS, SHOP } from './quests.js';
 
@@ -46,20 +46,72 @@ function drawMapInto(ctx, G, x, y, w, h, big) {
   rr(ctx, x, y, w, h, big ? 16 : 10); ctx.clip();
   ctx.fillStyle = '#e8d9b0'; ctx.fillRect(x, y, w, h);
   const cw = w / MAP_COLS, ch = h / MAP_ROWS;
-  for (let gy = 0; gy < MAP_ROWS; gy++) for (let gx = 0; gx < MAP_COLS; gx++) {
-    if (!G.explored[gy * MAP_COLS + gx]) continue;
-    // Sample the pre-rendered terrain for this explored cell.
-    ctx.drawImage(mapCanvas, gx * 5, gy * 5, 5, 5, x + gx * cw, y + gy * ch, cw + 0.6, ch + 0.6);
-  }
-  // Fog edge shading.
-  ctx.fillStyle = 'rgba(96,78,58,0.16)';
+  // Smooth terrain everywhere, then fog only the unexplored cells with a
+  // soft parchment wash so coastlines stay painterly, not blocky.
+  ctx.drawImage(mapCanvas, x, y, w, h);
   for (let gy = 0; gy < MAP_ROWS; gy++) for (let gx = 0; gx < MAP_COLS; gx++) {
     if (G.explored[gy * MAP_COLS + gx]) continue;
     const near = (gx > 0 && G.explored[gy * MAP_COLS + gx - 1]) || (gx < MAP_COLS - 1 && G.explored[gy * MAP_COLS + gx + 1]) ||
       (gy > 0 && G.explored[(gy - 1) * MAP_COLS + gx]) || (gy < MAP_ROWS - 1 && G.explored[(gy + 1) * MAP_COLS + gx]);
-    if (near) ctx.fillRect(x + gx * cw, y + gy * ch, cw + 0.6, ch + 0.6);
+    ctx.fillStyle = near ? 'rgba(232,217,176,0.62)' : 'rgba(232,217,176,0.94)';
+    ctx.fillRect(x + gx * cw - 0.5, y + gy * ch - 0.5, cw + 1, ch + 1);
   }
   const px = wx => x + (wx / W) * w, py = wy => y + (wy / H) * h;
+  // Roads inked onto the chart.
+  ctx.strokeStyle = 'rgba(146,110,66,0.85)'; ctx.lineWidth = big ? 3.4 : 1.8;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const road of ROADS) {
+    ctx.beginPath();
+    road.forEach(([rx, ry], i) => i ? ctx.lineTo(px(rx), py(ry)) : ctx.moveTo(px(rx), py(ry)));
+    ctx.stroke();
+  }
+  if (big) {
+    // Region names in a cartographer's hand.
+    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(93,64,48,0.78)';
+    const regions = [
+      ['THE PINEWOOD', 1450, 760, 19], ['MIRROR LAKE', 3350, 1230, 20],
+      ['THE SINGING SANDS', 4050, 2820, 18], ['FROSTPEAKS', 2650, 300, 17],
+      ['EMBER PEAK', 4250, 980, 17], ['WESTERN SEA', 360, 1450, 15],
+      ['GOLDEN VALE', 2350, 2350, 17],
+    ];
+    for (const [name, rx, ry, fs] of regions) {
+      ctx.font = `600 ${fs}px Georgia, serif`;
+      ctx.fillText(name.split('').join(' '), px(rx), py(ry));
+    }
+    // Compass rose.
+    const cxr = x + w - 62, cyr = y + 62;
+    ctx.strokeStyle = 'rgba(122,92,46,0.9)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cxr, cyr, 34, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cxr, cyr, 26, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU - Math.PI / 2, len = i % 2 ? 18 : 31;
+      ctx.fillStyle = i % 2 ? 'rgba(146,110,66,0.75)' : '#8a5a36';
+      ctx.beginPath();
+      ctx.moveTo(cxr + Math.cos(a) * len, cyr + Math.sin(a) * len);
+      ctx.lineTo(cxr + Math.cos(a + 0.32) * 7, cyr + Math.sin(a + 0.32) * 7);
+      ctx.lineTo(cxr + Math.cos(a - 0.32) * 7, cyr + Math.sin(a - 0.32) * 7);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.font = 'bold 17px Georgia, serif'; ctx.fillStyle = '#5d4030';
+    ctx.fillText('N', cxr, cyr - 42);
+    // Scale bar.
+    const sbx = x + 34, sby = y + h - 30, sbw = (1000 / W) * w;
+    ctx.fillStyle = '#5d4030'; ctx.fillRect(sbx, sby, sbw / 2, 6);
+    ctx.fillStyle = 'rgba(255,246,224,0.9)'; ctx.fillRect(sbx + sbw / 2, sby, sbw / 2, 6);
+    ctx.strokeStyle = 'rgba(93,64,48,0.9)'; ctx.lineWidth = 1.6; ctx.strokeRect(sbx, sby, sbw, 6);
+    ctx.font = '600 13px Georgia, serif'; ctx.fillStyle = '#5d4030';
+    ctx.fillText('0', sbx, sby - 6); ctx.fillText('1 km', sbx + sbw, sby - 6);
+  }
+  // Dashed route from the cartographer to the current objective.
+  {
+    const o = objective(G);
+    ctx.strokeStyle = 'rgba(201,79,79,0.9)'; ctx.lineWidth = big ? 3.2 : 2;
+    ctx.setLineDash([9, 8]); ctx.lineDashOffset = -G.t * 26;
+    ctx.beginPath(); ctx.moveTo(px(G.player.x), py(G.player.y));
+    const mx = (px(G.player.x) + px(o.x)) / 2, my = (py(G.player.y) + py(o.y)) / 2 - (big ? 46 : 18);
+    ctx.quadraticCurveTo(mx, my, px(o.x), py(o.y)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // Town marker.
   ctx.fillStyle = '#8a5a36';
   ctx.fillRect(px(TOWN.x) - 4, py(TOWN.y) - 4, 8, 8);
@@ -359,6 +411,7 @@ export function drawPauseHelp(ctx, G) {
     ['E', 'Talk · accept & hand in quests · mount horse / board boat · light braziers'],
     ['Space / Click', 'Swing your sword (wolves dislike this)'],
     ['F', 'Eat an apple from your pack (+food)'],
+    ['R', 'Fish from any shoreline — reel when the bobber dips'],
     ['B', 'Open Odette\'s shop when near her market stall'],
     ['M', 'Parchment world map (fog lifts where you have walked)'],
     ['H / Esc / P', 'This handbook / pause'],
@@ -373,7 +426,7 @@ export function drawPauseHelp(ctx, G) {
     ctx.fillText(desc, x + 262, ry - 3);
   });
   ctx.font = '16px Georgia, serif'; ctx.fillStyle = 'rgba(248,236,210,0.92)';
-  wrapText(ctx, 'Five quests wait in and around Emberfall — follow the ! markers. Horses live at the town stable and the southern meadow; boats wait at the lake dock and the lighthouse shore. Eat before you starve, sleep is for other people: the vale turns through day, dusk, firefly night and rain while you walk.',
+  wrapText(ctx, 'Five quests wait in and around Emberfall — follow the ! markers. Miso the dog trots at your heel and harries wolves; eight treasure chests glint off the roads; every shoreline is a fishing spot. Horses live at the town stable and the southern meadow; boats wait at the lake dock and the lighthouse shore.',
     x + 48, y + h - 108, w - 96, 23, 3);
   ctx.textAlign = 'center'; ctx.font = 'bold 18px Georgia, serif'; ctx.fillStyle = '#ffd98a';
   ctx.fillText('Press Esc / H / click to return to the road', VW / 2, y + h - 26);
@@ -401,10 +454,12 @@ export function drawWin(ctx, G) {
     ['🗺 Vale explored', `${exploredPct}%`],
     ['¢ Coins in purse', String(G.player.coins)],
     ['⏱ Time on the road', `${mins}:${String(secs).padStart(2, '0')}`],
+    ['🧰 Treasure chests', `${G.stats.chests || 0} / 8`],
+    ['🎣 Fish caught', String(G.stats.fish || 0)],
   ];
   stats.forEach(([label, val], i) => {
     const col = i % 2, row = (i / 2) | 0;
-    const sx = x + 90 + col * 340, sy = y + 286 + row * 54;
+    const sx = x + 90 + col * 340, sy = y + 258 + row * 45;
     ctx.fillStyle = 'rgba(255,240,210,0.10)'; rr(ctx, sx - 22, sy - 30, 316, 44, 11); ctx.fill();
     ctx.textAlign = 'left'; ctx.font = '17px Georgia, serif'; ctx.fillStyle = '#f8ecd2';
     ctx.fillText(label, sx, sy);

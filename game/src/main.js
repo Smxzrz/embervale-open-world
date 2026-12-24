@@ -9,6 +9,7 @@ import { makeNpcs, makeWolves, updateNpcs, updateWolves } from './npc.js';
 import { freshQuests, talk, updateQuests, lightBrazier, SHOP } from './quests.js';
 import { initAudio, updateMusic, sfx } from './audio.js';
 import { setupShot } from './shots.js';
+import { makeDog, updateDog, makeChests, nearestChest, openChest, nearShore, castOrReel, updateFishing } from './systems.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -33,7 +34,8 @@ function reset() {
     bannerTitle: '', bannerSub: '', bannerT: 0,
     dialogue: null, shopOpen: false, shopRects: [], bought: new Set(), bigMap: false,
     prompt: null, apples: 3, escortHp: 100, escortAmbush: false, finalLit: false,
-    stats: { kills: 0, questsDone: 0, time: 0 }, revealT: 0, ambientT: 0,
+    stats: { kills: 0, questsDone: 0, time: 0, chests: 0, fish: 0 }, revealT: 0, ambientT: 0,
+    dog: makeDog(), chests: makeChests(), fishing: null,
   });
   G.toast = text => {
     if (G.toasts.some(t => t.text === text)) return;
@@ -78,6 +80,9 @@ function computePrompt() {
   if (G.dialogue || G.shopOpen || G.bigMap) return null;
   const npc = nearestNpc();
   if (npc && !p.mounted) return `E — Talk to ${npc.name}`;
+  if (!p.mounted && nearestChest(G)) return 'E — Open the treasure chest';
+  if (G.fishing) return G.fishing.biteT > 0 ? 'R — Reel it in! NOW!' : 'R — Reel in (wait for the dip…)';
+  if (!p.mounted && nearShore(G)) return 'R — Cast a fishing line';
   for (const b of G.braziers) if (!b.lit && dist(p.x, p.y, b.x, b.y) < 86) return `E — Light the ${b.name}`;
   if (dist(p.x, p.y, FINAL_BEACON.x, FINAL_BEACON.y) < 120)
     return G.charted.size >= 6 ? 'E — Light the Beacon of the Finished Map!' : `The final beacon sleeps (${G.charted.size}/6 landmarks charted)`;
@@ -98,6 +103,8 @@ function interact() {
     G.dialogue = { npc, lines: talk(G, npc), idx: 0 };
     return;
   }
+  const chest = !p.mounted && nearestChest(G);
+  if (chest) { openChest(G, chest); return; }
   for (const b of G.braziers) if (!b.lit && dist(p.x, p.y, b.x, b.y) < 86) { lightBrazier(G, b); return; }
   if (dist(p.x, p.y, FINAL_BEACON.x, FINAL_BEACON.y) < 120) {
     if (G.charted.size >= 6 && !G.finalLit) {
@@ -162,6 +169,8 @@ function update(dt) {
   updateNpcs(G, dt);
   updateWolves(G, dt, hurtPlayer);
   updateQuests(G, dt);
+  updateDog(G, dt);
+  updateFishing(G, dt);
   // Chart landmarks by standing in their presence.
   for (const l of LANDMARKS) {
     if (!G.charted.has(l.id) && dist(p.x, p.y, l.x, l.y) < (l.id === 'ember' ? 268 : 165)) {
@@ -239,6 +248,7 @@ window.addEventListener('keydown', e => {
   G.keys.add(key === ' ' ? 'space' : key);
   if (key === 'e') interact();
   else if (key === ' ') swingSword(G);
+  else if (key === 'r') { if (!castOrReel(G)) G.toast('Find a shoreline to fish (R), Miso approves of lakes.'); }
   else if (key === 'm') G.bigMap = !G.bigMap;
   else if (key === 'b') {
     if (G.shopOpen) G.shopOpen = false;

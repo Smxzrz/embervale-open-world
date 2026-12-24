@@ -27,8 +27,8 @@ const PAL = {
   beach: ['#ecd9a8', '#e6d096', '#f2e2b4', '#e0c888'],
   town: ['#c9b18c', '#c2a87f', '#d1ba95', '#bda37c'],
   volcano: ['#5a4a48', '#4e403e', '#66534e', '#453836'],
-  ocean: ['#2f80a9', '#2c7aa4', '#3386ae', '#2a76a0'],
-  lake: ['#50a9ca', '#4ba3c5', '#55aecf', '#489ec1'],
+  ocean: ['#3585ad', '#3280a8', '#3889b1', '#307ca6'],
+  lake: ['#53aacd', '#50a6c9', '#56aed0', '#4da2c6'],
   river: ['#50a4c5', '#4b9fc0', '#55a9ca', '#489abc'],
   oasis: ['#57b8c9', '#4dafc2', '#63c2d2', '#45a5b8'],
 };
@@ -50,11 +50,19 @@ function drawTerrain(ctx, G, vx, vy) {
   for (let ty = y0; ty < y0 + VH / T + 2; ty++) for (let tx = x0; tx < x0 + VW / T + 2; tx++) {
     const wx = tx * T, wy = ty * T, cx = wx + 16, cy = wy + 16;
     const b = biomeAt(cx, cy), pal = PAL[b] || PAL.grass;
-    ctx.fillStyle = pal[(hash2(tx >> 1, ty >> 1) * pal.length) | 0];
+    const isW = b === 'ocean' || b === 'lake' || b === 'river' || b === 'oasis';
+    ctx.fillStyle = isW ? (hash2(tx >> 2, ty >> 2) > 0.82 ? pal[1] : pal[0])
+      : pal[(hash2(tx >> 2, ty >> 2) * pal.length) | 0];
     ctx.fillRect(wx - vx, wy - vy, T + 1, T + 1);
     const h1 = hash2(tx * 3 + 1, ty * 5 + 2), h2 = hash2(tx * 7 + 4, ty * 3 + 9);
     const sx = wx - vx, sy = wy - vy;
     if (b === 'ocean' || b === 'lake' || b === 'river' || b === 'oasis') {
+      // Shoreline foam where water meets land.
+      ctx.fillStyle = 'rgba(255,252,240,0.55)';
+      if (!isWater(cx, cy - 34)) ctx.fillRect(sx, sy, T + 1, 4);
+      if (!isWater(cx, cy + 34)) ctx.fillRect(sx, sy + T - 3, T + 1, 4);
+      if (!isWater(cx - 34, cy)) ctx.fillRect(sx, sy, 4, T + 1);
+      if (!isWater(cx + 34, cy)) ctx.fillRect(sx + T - 3, sy, 4, T + 1);
       // Animated wavelets + sun sparkle.
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
       const ph = Math.sin(G.t * 1.6 + h1 * 9) * 4;
@@ -365,6 +373,65 @@ function drawBoat(ctx, b, sx, sy, time) {
   ctx.beginPath(); ctx.moveTo(sx, sy - 88 + bob); ctx.lineTo(sx + 24, sy - 82 + bob); ctx.lineTo(sx, sy - 76 + bob); ctx.closePath(); ctx.fill();
 }
 
+// Miso, the cartographer's dog: cream coat, red scarf, wagging tail.
+function drawDog(ctx, d, sx, sy, time) {
+  shadow(ctx, sx, sy + 9, 22, 7, 0.24);
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(d.face);
+  const run = Math.sin(d.walk * 2.2), wag = Math.sin(time * 9) * 0.5;
+  ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
+  for (const [lx, ly, ph] of [[11, 5, 0], [11, -5, Math.PI], [-12, 5, Math.PI], [-12, -5, 0]]) {
+    ctx.beginPath(); ctx.moveTo(lx, ly * 0.4); ctx.lineTo(lx + Math.sin(d.walk * 2.2 + ph) * 7, ly + 10); ctx.stroke();
+  }
+  ctx.strokeStyle = '#e8cf9e'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(-19, 0); ctx.quadraticCurveTo(-30, -6 + wag * 7, -34, -14 + wag * 9); ctx.stroke();
+  ctx.fillStyle = '#eed9ac';
+  ctx.beginPath(); ctx.ellipse(0, 0, 21, 10.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#d9b878';
+  ctx.beginPath(); ctx.ellipse(-6, -3, 11, 6.5, 0.3, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#eed9ac';
+  ctx.beginPath(); ctx.ellipse(21, -3, 10, 8, 0.2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(27, -2); ctx.lineTo(37, 1); ctx.lineTo(27, 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#b5814a';
+  ctx.beginPath(); ctx.ellipse(16, -9, 5, 8, 0.5, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#c94f4f'; ctx.fillRect(11, -8, 6, 15);
+  ctx.fillStyle = '#2e2119'; ctx.beginPath(); ctx.arc(24, -5, 2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(36, 1, 2.2, 0, TAU); ctx.fill();
+  ctx.restore();
+  ctx.font = '600 12.5px Georgia, serif'; ctx.textAlign = 'center';
+  const tw = ctx.measureText('Miso').width + 14;
+  ctx.fillStyle = 'rgba(43,32,24,0.55)'; rr(ctx, sx - tw / 2, sy - 42, tw, 19, 9); ctx.fill();
+  ctx.fillStyle = '#ffe9b8'; ctx.fillText('Miso', sx, sy - 28);
+  if (d.bubble && d.bubbleT > 0) {
+    ctx.font = 'bold 14px Georgia, serif';
+    const bw = ctx.measureText(d.bubble).width + 20;
+    ctx.fillStyle = 'rgba(255,251,240,0.96)'; rr(ctx, sx - bw / 2, sy - 72, bw, 25, 12); ctx.fill();
+    ctx.fillStyle = '#4a3b2e'; ctx.fillText(d.bubble, sx, sy - 55);
+  }
+}
+
+function drawChest(ctx, c, sx, sy, time) {
+  shadow(ctx, sx, sy + 14, 30, 9, 0.26);
+  if (!c.opened) glow(ctx, sx, sy - 8, 62, 'rgba(255,209,102,A)', 0.30 + 0.14 * Math.sin(time * 3 + c.x));
+  ctx.fillStyle = '#7a5230'; rr(ctx, sx - 26, sy - 16, 52, 30, 5); ctx.fill();
+  ctx.strokeStyle = '#54381e'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = '#8a6138';
+  if (c.opened) {
+    ctx.save(); ctx.translate(sx - 26, sy - 16); ctx.rotate(-0.85); rr(ctx, 0, -15, 52, 15, 6); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#ffd166';
+    for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(sx - 16 + i * 6.5, sy - 17 + Math.sin(i * 2.4) * 2, 4.6, 0, TAU); ctx.fill(); }
+  } else {
+    ctx.beginPath(); ctx.moveTo(sx - 26, sy - 16); ctx.quadraticCurveTo(sx, sy - 38, sx + 26, sy - 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#c9962e'; ctx.fillRect(sx - 4, sy - 24, 8, 30);
+  ctx.fillStyle = '#ffd166'; rr(ctx, sx - 8, sy - 12, 16, 15, 3); ctx.fill();
+  ctx.strokeStyle = '#8a6420'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#5d4030'; ctx.beginPath(); ctx.arc(sx, sy - 6, 3, 0, TAU); ctx.fill();
+  if (!c.opened) {
+    ctx.fillStyle = '#fff3c4'; ctx.font = 'bold 15px Georgia, serif'; ctx.textAlign = 'center';
+    ctx.fillText('✦', sx + 30, sy - 34 + Math.sin(time * 3.4 + c.y) * 4);
+  }
+}
+
 function drawWolf(ctx, w, sx, sy, dark) {
   shadow(ctx, sx, sy + 12, 30, 9, 0.25);
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(w.face);
@@ -646,6 +713,8 @@ export function drawWorld(ctx, G) {
       ctx.fillStyle = '#5b8e5a'; ctx.beginPath(); ctx.ellipse(sx + 8, sy - 12, 6, 3.4, 0.6, 0, TAU); ctx.fill();
     }
   } });
+  for (const c of G.chests || []) if (inView(c.x, c.y, 140)) list.push({ y: c.y + 14, f: () => drawChest(ctx, c, c.x - vx, c.y - vy, G.t) });
+  if (G.dog && inView(G.dog.x, G.dog.y, 140)) list.push({ y: G.dog.y + 8, f: () => drawDog(ctx, G.dog, G.dog.x - vx, G.dog.y - vy, G.t) });
   // Actors.
   for (const b of G.boats) if (inView(b.x, b.y, 220)) list.push({ y: b.y + 10, f: () => drawBoat(ctx, b, b.x - vx, b.y - vy, G.t) });
   for (const h of G.horses) if (inView(h.x, h.y, 200)) list.push({ y: h.y + 14, f: () => drawHorse(ctx, h, h.x - vx, h.y - vy, G.player.mountRef === h) });
@@ -684,6 +753,25 @@ export function drawWorld(ctx, G) {
     ctx.globalAlpha = 1;
   } });
   list.sort((a, b) => a.y - b.y);
+  if (G.fishing) {
+    const f = G.fishing, px2 = p.x - vx, py2 = p.y - vy - 34, fx = f.x - vx, fy = f.y - vy;
+    ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+    const tipX = px2 + Math.cos(p.face) * 46, tipY = py2 + Math.sin(p.face) * 20 - 26;
+    ctx.beginPath(); ctx.moveTo(px2, py2 + 8); ctx.quadraticCurveTo(px2 + Math.cos(p.face) * 30, py2 - 22, tipX, tipY); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.quadraticCurveTo((tipX + fx) / 2, Math.max(tipY, fy) + 16, fx, fy); ctx.stroke();
+    const dip = f.biteT > 0 ? 5 : Math.sin(G.t * 2.6) * 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(fx, fy + 3, 13 + Math.sin(G.t * 3) * 3, 4.5, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#e4572e'; ctx.beginPath(); ctx.arc(fx, fy - 3 + dip, 5.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff6e0'; ctx.beginPath(); ctx.arc(fx, fy - 6 + dip, 3.4, 0, TAU); ctx.fill();
+    if (f.biteT > 0) {
+      ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#7a5c2e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(fx, fy - 34, 13, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5d4030'; ctx.font = 'bold 18px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText('!', fx, fy - 28);
+    }
+  }
   for (const item of list) item.f();
   // Particles.
   for (const pt of G.particles) {
@@ -921,6 +1009,7 @@ export function drawTitle(ctx, G) {
   // The cartographer and Biscuit, surveying the vale.
   drawHorse(ctx, { x: 0, y: 0, face: -0.12, walk: 0, coat: '#7a5238', mane: '#3d2a1a' }, 1062, 718, false);
   drawPerson(ctx, 966, 736, -0.5, 0, '#2e7d74', 'feather', { sword: true, swingT: 0, scale: 1.25 });
+  drawDog(ctx, { x: 0, y: 0, face: -0.35, walk: 1.2, bubble: '', bubbleT: 0 }, 896, 748, t);
   // Birds.
   ctx.strokeStyle = 'rgba(50,45,70,0.8)'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
   for (let i = 0; i < 7; i++) {
